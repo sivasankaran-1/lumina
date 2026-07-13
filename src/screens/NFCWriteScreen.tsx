@@ -17,7 +17,7 @@ interface NFCWriteScreenProps {
 }
 
 export const NFCWriteScreen: React.FC<NFCWriteScreenProps> = ({ onNavigateBack }) => {
-  const { nfcState, isMockMode, writeToTag, resetNfcState } = useRenderJob();
+  const { nfcState, isMockMode, writeToTag, resetNfcState, setScreen } = useRenderJob();
 
   // Animation values for the NFC wave effect
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -31,7 +31,7 @@ export const NFCWriteScreen: React.FC<NFCWriteScreenProps> = ({ onNavigateBack }
       // Clean up NFC state on unmount
       resetNfcState();
     };
-  }, []);
+  }, [writeToTag, resetNfcState]);
 
   useEffect(() => {
     // Pulse animation logic when scanning or connecting
@@ -65,7 +65,7 @@ export const NFCWriteScreen: React.FC<NFCWriteScreenProps> = ({ onNavigateBack }
     return () => {
       if (animation) animation.stop();
     };
-  }, [nfcState.status]);
+  }, [nfcState.status, pulseAnim, pulseOpacity]);
 
   const handleRetry = () => {
     writeToTag();
@@ -78,9 +78,9 @@ export const NFCWriteScreen: React.FC<NFCWriteScreenProps> = ({ onNavigateBack }
       case 'failure':
         return '#ff3b30'; // red
       case 'transmitting':
-        return '#ffcc00'; // yellow
+        return '#ffcc00'; // yellow/gold
       default:
-        return '#ff9500'; // orange
+        return '#131313'; // deep charcoal
     }
   };
 
@@ -89,19 +89,19 @@ export const NFCWriteScreen: React.FC<NFCWriteScreenProps> = ({ onNavigateBack }
     switch (nfcState.status) {
       case 'success':
         return (
-          <View style={[styles.statusRing, { borderColor: statusColor }]}>
+          <View style={[styles.statusRing, { borderColor: statusColor, backgroundColor: '#FFFFFF' }]}>
             <Text style={[styles.statusSymbol, { color: statusColor }]}>✓</Text>
           </View>
         );
       case 'failure':
         return (
-          <View style={[styles.statusRing, { borderColor: statusColor }]}>
+          <View style={[styles.statusRing, { borderColor: statusColor, backgroundColor: '#FFFFFF' }]}>
             <Text style={[styles.statusSymbol, { color: statusColor }]}>✗</Text>
           </View>
         );
       case 'transmitting':
         return (
-          <View style={[styles.statusRing, { borderColor: statusColor }]}>
+          <View style={[styles.statusRing, { borderColor: statusColor, backgroundColor: '#FFFFFF' }]}>
             <ActivityIndicator size="large" color={statusColor} />
           </View>
         );
@@ -115,12 +115,12 @@ export const NFCWriteScreen: React.FC<NFCWriteScreenProps> = ({ onNavigateBack }
                 {
                   transform: [{ scale: pulseAnim }],
                   opacity: pulseOpacity,
-                  borderColor: statusColor,
+                  borderColor: '#131313',
                 },
               ]}
             />
-            <View style={[styles.statusRing, { borderColor: statusColor, backgroundColor: '#1c1c1e' }]}>
-              <Text style={[styles.statusSymbol, { color: statusColor, fontSize: 28 }]}>🛜</Text>
+            <View style={[styles.statusRing, { borderColor: '#EAE6DF', backgroundColor: '#FFFFFF' }]}>
+              <Text style={styles.radioIcon}>🛜</Text>
             </View>
           </View>
         );
@@ -165,14 +165,16 @@ export const NFCWriteScreen: React.FC<NFCWriteScreenProps> = ({ onNavigateBack }
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle="dark-content" backgroundColor="#FAF6F0" />
       <View style={styles.content}>
         
         {/* Mock Mode Tag Indicator */}
-        {isMockMode && (
+        {isMockMode ? (
           <View style={styles.mockBadge}>
             <Text style={styles.mockBadgeText}>EMULATED HARDWARE ACTIVE</Text>
           </View>
+        ) : (
+          <View style={styles.headerSpacer} />
         )}
 
         {/* Action / Animation Area */}
@@ -194,13 +196,22 @@ export const NFCWriteScreen: React.FC<NFCWriteScreenProps> = ({ onNavigateBack }
         <View style={styles.footer}>
           {nfcState.status === 'failure' && (
             <TouchableOpacity style={[styles.button, styles.retryButton]} onPress={handleRetry}>
-              <Text style={styles.buttonText}>Retry Transfer</Text>
+              <Text style={styles.retryButtonText}>Retry Transfer</Text>
             </TouchableOpacity>
           )}
 
-          <TouchableOpacity style={[styles.button, styles.cancelButton]} onPress={onNavigateBack}>
-            <Text style={styles.buttonText}>
-              {nfcState.status === 'success' ? 'Back to Editor' : 'Cancel'}
+          <TouchableOpacity
+            style={[styles.button, styles.cancelButton]}
+            onPress={() => {
+              if (nfcState.status === 'success') {
+                setScreen('home');
+              } else {
+                onNavigateBack();
+              }
+            }}
+          >
+            <Text style={styles.cancelButtonText}>
+              {nfcState.status === 'success' ? 'Back to Home' : 'Cancel'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -212,7 +223,7 @@ export const NFCWriteScreen: React.FC<NFCWriteScreenProps> = ({ onNavigateBack }
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#121214',
+    backgroundColor: '#FAF6F0',
   },
   content: {
     flex: 1,
@@ -220,17 +231,20 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  headerSpacer: {
+    height: 30,
+  },
   mockBadge: {
-    backgroundColor: '#3a3a3c',
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 20,
     marginTop: 16,
     borderWidth: 1,
-    borderColor: '#ffcc00',
+    borderColor: '#D9B356',
   },
   mockBadgeText: {
-    color: '#ffcc00',
+    color: '#D9B356',
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 1,
@@ -264,36 +278,46 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 40,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   statusSymbol: {
     fontSize: 48,
     fontWeight: '700',
   },
+  radioIcon: {
+    fontSize: 32,
+    color: '#131313',
+  },
   headline: {
     fontSize: 24,
     fontWeight: '800',
-    color: '#ffffff',
+    color: '#131313',
     textAlign: 'center',
     marginBottom: 12,
   },
   description: {
     fontSize: 14,
-    color: '#8e8e93',
+    color: '#6B6B6B',
     textAlign: 'center',
     paddingHorizontal: 32,
     lineHeight: 20,
+    fontWeight: '500',
   },
   progressBarBg: {
     width: '70%',
     height: 6,
-    backgroundColor: '#2c2c2e',
+    backgroundColor: '#EAE6DF',
     borderRadius: 3,
     marginTop: 24,
     overflow: 'hidden',
   },
   progressBarFill: {
     height: '100%',
-    backgroundColor: '#ffcc00',
+    backgroundColor: '#131313',
   },
   footer: {
     width: '100%',
@@ -307,15 +331,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   retryButton: {
-    backgroundColor: '#ff3b30',
+    backgroundColor: '#131313',
+  },
+  retryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
   },
   cancelButton: {
-    backgroundColor: '#1c1c1e',
-    borderWidth: 1.5,
-    borderColor: '#48484a',
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: '#EAE6DF',
   },
-  buttonText: {
-    color: '#ffffff',
+  cancelButtonText: {
+    color: '#131313',
     fontSize: 16,
     fontWeight: '700',
   },

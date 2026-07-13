@@ -60,5 +60,7 @@
 	<string>This app requires NFC access to write dithered images to the e-paper tags.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>This app requires access to your photo library to pick images for processing and writing to tags.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>This app requires camera access to take photos to dither and write to your e-paper keychain.</string>
 </dict>
 </plist>

@@ -32,7 +32,7 @@ export interface PipelineResult {
  * Performs decoding (supporting both JPEG and PNG), hard-resizing to 200x200, 
  * Floyd-Steinberg dithering, and buffer packing.
  */
-export function processImagePipeline(base64: string): PipelineResult {
+export function processImagePipeline(base64: string, zoom: number = 1.0, rotation: number = 0): PipelineResult {
   // 1. Decode base64 string to a binary buffer
   const buffer = base64ToUint8Array(base64);
 
@@ -60,13 +60,39 @@ export function processImagePipeline(base64: string): PipelineResult {
     srcHeight = rawImage.height;
   }
 
-  // 3. Resize decoded pixel data to exactly 200x200 (nearest-neighbor stretch)
+  // 3. Resize decoded pixel data to exactly 200x200 with zoom, crop, and rotation
   const rgbPixels: RGB[] = [];
+  const cropSize = Math.min(srcWidth, srcHeight) / zoom;
+  const offsetX = (srcWidth - cropSize) / 2;
+  const offsetY = (srcHeight - cropSize) / 2;
 
   for (let y = 0; y < TAG_HEIGHT; y++) {
     for (let x = 0; x < TAG_WIDTH; x++) {
-      const srcX = Math.min(srcWidth - 1, Math.floor((x / TAG_WIDTH) * srcWidth));
-      const srcY = Math.min(srcHeight - 1, Math.floor((y / TAG_HEIGHT) * srcHeight));
+      // Normalize to [-0.5, 0.5]
+      const nx = (x / (TAG_WIDTH - 1)) - 0.5;
+      const ny = (y / (TAG_HEIGHT - 1)) - 0.5;
+
+      // Apply rotation
+      let rx = nx;
+      let ry = ny;
+      if (rotation === 90) {
+        rx = -ny;
+        ry = nx;
+      } else if (rotation === 180) {
+        rx = -nx;
+        ry = -ny;
+      } else if (rotation === 270) {
+        rx = ny;
+        ry = -nx;
+      }
+
+      // Map back to [0, 1] relative to cropped box
+      const cx = rx + 0.5;
+      const cy = ry + 0.5;
+
+      // Calculate absolute source pixel coordinates
+      const srcX = Math.min(srcWidth - 1, Math.max(0, Math.floor(offsetX + cx * cropSize)));
+      const srcY = Math.min(srcHeight - 1, Math.max(0, Math.floor(offsetY + cy * cropSize)));
       const srcIdx = (srcY * srcWidth + srcX) * 4;
 
       rgbPixels.push({
