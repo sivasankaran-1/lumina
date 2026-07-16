@@ -8,6 +8,7 @@ import {
   Animated,
   Easing,
   StatusBar,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRenderJob } from '../store/useRenderJob';
@@ -18,10 +19,14 @@ interface NFCWriteScreenProps {
 
 export const NFCWriteScreen: React.FC<NFCWriteScreenProps> = ({ onNavigateBack }) => {
   const { nfcState, isMockMode, writeToTag, resetNfcState, setScreen } = useRenderJob();
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
 
   // Animation values for the NFC wave effect
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const pulseOpacity = useRef(new Animated.Value(0.6)).current;
+  const isAnimatingRef = useRef(false);
+  const animationRef = useRef<Animated.CompositeAnimation | null>(null);
 
   useEffect(() => {
     // Start NFC write operation on mount
@@ -34,36 +39,49 @@ export const NFCWriteScreen: React.FC<NFCWriteScreenProps> = ({ onNavigateBack }
   }, [writeToTag, resetNfcState]);
 
   useEffect(() => {
-    // Pulse animation logic when scanning or connecting
-    let animation: Animated.CompositeAnimation | null = null;
-    if (nfcState.status === 'scanning' || nfcState.status === 'connecting') {
-      pulseAnim.setValue(1);
-      pulseOpacity.setValue(0.6);
-      
-      animation = Animated.loop(
-        Animated.parallel([
-          Animated.timing(pulseAnim, {
-            toValue: 2.2,
-            duration: 1800,
-            easing: Easing.out(Easing.ease),
-            useNativeDriver: true,
-          }),
-          Animated.timing(pulseOpacity, {
-            toValue: 0,
-            duration: 1800,
-            easing: Easing.out(Easing.ease),
-            useNativeDriver: true,
-          }),
-        ])
-      );
-      animation.start();
+    const shouldAnimate = nfcState.status === 'scanning' || nfcState.status === 'connecting';
+
+    if (shouldAnimate) {
+      if (!isAnimatingRef.current) {
+        isAnimatingRef.current = true;
+        pulseAnim.setValue(1);
+        pulseOpacity.setValue(0.6);
+
+        animationRef.current = Animated.loop(
+          Animated.parallel([
+            Animated.timing(pulseAnim, {
+              toValue: 2.2,
+              duration: 1800,
+              easing: Easing.out(Easing.ease),
+              useNativeDriver: true,
+            }),
+            Animated.timing(pulseOpacity, {
+              toValue: 0,
+              duration: 1800,
+              easing: Easing.out(Easing.ease),
+              useNativeDriver: true,
+            }),
+          ])
+        );
+        animationRef.current.start();
+      }
     } else {
-      pulseAnim.setValue(1);
-      pulseOpacity.setValue(0.6);
+      if (isAnimatingRef.current) {
+        isAnimatingRef.current = false;
+        if (animationRef.current) {
+          animationRef.current.stop();
+          animationRef.current = null;
+        }
+        pulseAnim.setValue(1);
+        pulseOpacity.setValue(0.6);
+      }
     }
 
     return () => {
-      if (animation) animation.stop();
+      if (animationRef.current) {
+        animationRef.current.stop();
+        animationRef.current = null;
+      }
     };
   }, [nfcState.status, pulseAnim, pulseOpacity]);
 
@@ -86,45 +104,51 @@ export const NFCWriteScreen: React.FC<NFCWriteScreenProps> = ({ onNavigateBack }
 
   const renderStatusIcon = () => {
     const statusColor = getStatusColor();
-    switch (nfcState.status) {
-      case 'success':
-        return (
-          <View style={[styles.statusRing, { borderColor: statusColor, backgroundColor: '#FFFFFF' }]}>
-            <Text style={[styles.statusSymbol, { color: statusColor }]}>✓</Text>
-          </View>
-        );
-      case 'failure':
-        return (
-          <View style={[styles.statusRing, { borderColor: statusColor, backgroundColor: '#FFFFFF' }]}>
-            <Text style={[styles.statusSymbol, { color: statusColor }]}>✗</Text>
-          </View>
-        );
-      case 'transmitting':
-        return (
-          <View style={[styles.statusRing, { borderColor: statusColor, backgroundColor: '#FFFFFF' }]}>
-            <ActivityIndicator size="large" color={statusColor} />
-          </View>
-        );
-      default:
-        return (
-          <View style={styles.animationWrapper}>
-            {/* Pulsing NFC Waves */}
-            <Animated.View
-              style={[
-                styles.pulseWave,
-                {
-                  transform: [{ scale: pulseAnim }],
-                  opacity: pulseOpacity,
-                  borderColor: '#131313',
-                },
-              ]}
-            />
-            <View style={[styles.statusRing, { borderColor: '#EAE6DF', backgroundColor: '#FFFFFF' }]}>
-              <Text style={styles.radioIcon}>🛜</Text>
-            </View>
-          </View>
-        );
-    }
+    const showPulse = nfcState.status === 'scanning' || nfcState.status === 'connecting';
+
+    return (
+      <View style={[styles.animationWrapper, isLandscape && styles.animationWrapperLandscape]}>
+        {showPulse && (
+          <Animated.View
+            style={[
+              styles.pulseWave,
+              isLandscape && styles.pulseWaveLandscape,
+              {
+                transform: [{ scale: pulseAnim }],
+                opacity: pulseOpacity,
+                borderColor: '#131313',
+              },
+            ]}
+          />
+        )}
+        <View
+          style={[
+            styles.statusRing,
+            isLandscape && styles.statusRingLandscape,
+            {
+              borderColor:
+                nfcState.status === 'scanning' || nfcState.status === 'connecting'
+                  ? '#EAE6DF'
+                  : statusColor,
+              backgroundColor: '#FFFFFF',
+            },
+          ]}
+        >
+          {nfcState.status === 'success' && (
+            <Text style={[styles.statusSymbol, isLandscape && styles.statusSymbolLandscape, { color: statusColor }]}>✓</Text>
+          )}
+          {nfcState.status === 'failure' && (
+            <Text style={[styles.statusSymbol, isLandscape && styles.statusSymbolLandscape, { color: statusColor }]}>✗</Text>
+          )}
+          {nfcState.status === 'transmitting' && (
+            <ActivityIndicator size={isLandscape ? "small" : "large"} color={statusColor} />
+          )}
+          {(nfcState.status === 'scanning' || nfcState.status === 'connecting') && (
+            <Text style={[styles.radioIcon, isLandscape && styles.radioIconLandscape]}>🛜</Text>
+          )}
+        </View>
+      </View>
+    );
   };
 
   const getStatusHeadline = () => {
@@ -181,15 +205,15 @@ export const NFCWriteScreen: React.FC<NFCWriteScreenProps> = ({ onNavigateBack }
         <View style={styles.centerContainer}>
           {renderStatusIcon()}
           
-          <Text style={styles.headline}>{getStatusHeadline()}</Text>
-          <Text style={styles.description}>{getStatusDescription()}</Text>
+          <View style={[styles.textContainer, isLandscape && styles.textContainerLandscape]}>
+            <Text style={[styles.headline, isLandscape && styles.headlineLandscape]}>{getStatusHeadline()}</Text>
+            <Text style={[styles.description, isLandscape && styles.descriptionLandscape]}>{getStatusDescription()}</Text>
+          </View>
 
-          {/* Progress Bar (Visible during transmit) */}
-          {nfcState.status === 'transmitting' && (
-            <View style={styles.progressBarBg}>
-              <View style={[styles.progressBarFill, { width: `${nfcState.progress * 100}%` }]} />
-            </View>
-          )}
+          {/* Progress Bar (Always rendered to prevent layout shifting, visible only during transmit) */}
+          <View style={[styles.progressBarBg, { opacity: nfcState.status === 'transmitting' ? 1 : 0 }]}>
+            <View style={[styles.progressBarFill, { width: `${nfcState.progress * 100}%` }]} />
+          </View>
         </View>
 
         {/* Footer controls */}
@@ -254,6 +278,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     width: '100%',
+    position: 'relative',
+  },
+  textContainer: {
+    height: 90,
+    justifyContent: 'center',
+    alignItems: 'center',
+    width: '100%',
+  },
+  textContainerLandscape: {
+    height: 70,
   },
   animationWrapper: {
     justifyContent: 'center',
@@ -261,6 +295,11 @@ const styles = StyleSheet.create({
     width: 160,
     height: 160,
     marginBottom: 40,
+  },
+  animationWrapperLandscape: {
+    width: 100,
+    height: 100,
+    marginBottom: 12,
   },
   pulseWave: {
     position: 'absolute',
@@ -270,6 +309,11 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     backgroundColor: 'transparent',
   },
+  pulseWaveLandscape: {
+    width: 70,
+    height: 70,
+    borderRadius: 35,
+  },
   statusRing: {
     width: 100,
     height: 100,
@@ -277,20 +321,31 @@ const styles = StyleSheet.create({
     borderWidth: 4,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 40,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.05,
     shadowRadius: 8,
     elevation: 2,
   },
+  statusRingLandscape: {
+    width: 70,
+    height: 70,
+    borderRadius: 35,
+    borderWidth: 3,
+  },
   statusSymbol: {
     fontSize: 48,
     fontWeight: '700',
   },
+  statusSymbolLandscape: {
+    fontSize: 32,
+  },
   radioIcon: {
     fontSize: 32,
     color: '#131313',
+  },
+  radioIconLandscape: {
+    fontSize: 24,
   },
   headline: {
     fontSize: 24,
@@ -298,6 +353,10 @@ const styles = StyleSheet.create({
     color: '#131313',
     textAlign: 'center',
     marginBottom: 12,
+  },
+  headlineLandscape: {
+    fontSize: 18,
+    marginBottom: 4,
   },
   description: {
     fontSize: 14,
@@ -307,12 +366,17 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     fontWeight: '500',
   },
+  descriptionLandscape: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
   progressBarBg: {
     width: '70%',
     height: 6,
     backgroundColor: '#EAE6DF',
     borderRadius: 3,
-    marginTop: 24,
+    position: 'absolute',
+    bottom: 20,
     overflow: 'hidden',
   },
   progressBarFill: {

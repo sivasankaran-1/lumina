@@ -6,16 +6,12 @@ import {
   TouchableOpacity,
   Image,
   StatusBar,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRenderJob } from '../store/useRenderJob';
+import { DEVICE_PROFILES } from '../constants/tagProfile';
 
-// React Native Slider might not be in standard react-native depending on version. 
-// Since react-native 0.60+, Slider has been deprecated from core and moved to @react-native-community/slider.
-// But wait! To avoid dependency installation issues, we can easily build a simple custom slider 
-// using Touchables or standard layout, or if the React Native package still has core Slider or we can use two touchable buttons (- and +) and a progress indicator.
-// Let's implement an interactive touch-based custom slider or simple buttons for Zoom (with - and + buttons)
-// which is 100% safe, requires 0 dependencies, and fits the minimalist cyberpunk design perfectly!
 
 interface CropScreenProps {
   onNavigateBack: () => void;
@@ -33,7 +29,35 @@ export const CropScreen: React.FC<CropScreenProps> = ({
     setZoom,
     setRotation,
     processSelectedImage,
+    selectedDeviceId,
   } = useRenderJob();
+
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
+
+  const profile = DEVICE_PROFILES.find((p) => p.id === selectedDeviceId) || DEVICE_PROFILES[0];
+  const deviceAspectRatio = profile.width / profile.height;
+
+  // Dynamically compute maxDimension to fit nicely within viewport height and width
+  const maxDimension = isLandscape
+    ? Math.min(width * 0.4, height - 120)
+    : Math.min(width - 48, height * 0.45);
+
+  let cropBoxWidth = maxDimension;
+  let cropBoxHeight = maxDimension;
+
+  if (deviceAspectRatio > 1) {
+    // Wide device, e.g. badge
+    cropBoxHeight = maxDimension / deviceAspectRatio;
+  } else {
+    // Tall or square device
+    cropBoxWidth = maxDimension * deviceAspectRatio;
+  }
+
+  const dynamicCropBoxStyle = {
+    width: cropBoxWidth,
+    height: cropBoxHeight,
+  };
 
   const handleRotate = () => {
     setRotation((rotation + 90) % 360);
@@ -58,7 +82,7 @@ export const CropScreen: React.FC<CropScreenProps> = ({
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#FAF6F0" />
-      
+
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={onNavigateBack} style={styles.backButton}>
@@ -70,105 +94,108 @@ export const CropScreen: React.FC<CropScreenProps> = ({
         </TouchableOpacity>
       </View>
 
-      {/* Main Viewport */}
-      <View style={styles.viewportContainer}>
-        {/* Dimmed Background */}
-        {originalImageUri && (
-          <Image
-            source={{ uri: originalImageUri }}
-            style={[styles.dimmedBg, { opacity: 0.25 }]}
-            blurRadius={10}
-          />
-        )}
-        
-        {/* Crop Area 1:1 Box */}
-        <View style={styles.cropBox}>
-          {originalImageUri ? (
-            <View style={styles.imageClip}>
-              <Image
-                source={{ uri: originalImageUri }}
-                style={[
-                  styles.cropImage,
-                  {
-                    transform: [
-                      { scale: zoom },
-                      { rotate: `${rotation}deg` },
-                    ],
-                  },
-                ]}
-                resizeMode="cover"
-              />
-            </View>
-          ) : (
-            <View style={styles.placeholderBox}>
-              <Text style={styles.placeholderText}>No image selected</Text>
-            </View>
+      {/* Main Container wrapping Viewport and Controls */}
+      <View style={isLandscape ? styles.mainLandscapeContainer : styles.mainPortraitContainer}>
+        {/* Main Viewport */}
+        <View style={styles.viewportContainer}>
+          {/* Dimmed Background */}
+          {originalImageUri && (
+            <Image
+              source={{ uri: originalImageUri }}
+              style={[styles.dimmedBg, { opacity: 0.25 }]}
+              blurRadius={10}
+            />
           )}
 
-          {/* Rule of Thirds Grid Overlay */}
-          <View style={styles.gridOverlay} pointerEvents="none">
-            <View style={styles.gridRow}>
-              <View style={styles.gridCell} />
-              <View style={styles.gridCell} />
-              <View style={styles.gridCell} />
+          {/* Crop Area Box */}
+          <View style={[styles.cropBox, dynamicCropBoxStyle]}>
+            {originalImageUri ? (
+              <View style={styles.imageClip}>
+                <Image
+                  source={{ uri: originalImageUri }}
+                  style={[
+                    styles.cropImage,
+                    {
+                      transform: [
+                        { scale: zoom },
+                        { rotate: `${rotation}deg` },
+                      ],
+                    },
+                  ]}
+                  resizeMode="cover"
+                />
+              </View>
+            ) : (
+              <View style={styles.placeholderBox}>
+                <Text style={styles.placeholderText}>No image selected</Text>
+              </View>
+            )}
+
+            {/* Rule of Thirds Grid Overlay */}
+            <View style={styles.gridOverlay} pointerEvents="none">
+              <View style={styles.gridRow}>
+                <View style={styles.gridCell} />
+                <View style={styles.gridCell} />
+                <View style={styles.gridCell} />
+              </View>
+              <View style={styles.gridRow}>
+                <View style={styles.gridCell} />
+                <View style={styles.gridCell} />
+                <View style={styles.gridCell} />
+              </View>
+              <View style={styles.gridRow}>
+                <View style={styles.gridCell} />
+                <View style={styles.gridCell} />
+                <View style={styles.gridCell} />
+              </View>
             </View>
-            <View style={styles.gridRow}>
-              <View style={styles.gridCell} />
-              <View style={styles.gridCell} />
-              <View style={styles.gridCell} />
+
+            {/* L-shaped corner indicators */}
+            <View style={[styles.corner, styles.cornerTL]} pointerEvents="none" />
+            <View style={[styles.corner, styles.cornerTR]} pointerEvents="none" />
+            <View style={[styles.corner, styles.cornerBL]} pointerEvents="none" />
+            <View style={[styles.corner, styles.cornerBR]} pointerEvents="none" />
+          </View>
+        </View>
+
+        {/* Controls */}
+        <View style={isLandscape ? styles.controlsLandscapeContainer : styles.controlsContainer}>
+          {/* Zoom Slider */}
+          <View style={styles.sliderRow}>
+            <TouchableOpacity onPress={() => adjustZoom(-0.25)} style={styles.zoomBtn}>
+              <Text style={styles.zoomBtnText}>-</Text>
+            </TouchableOpacity>
+
+            <View style={styles.sliderTrackContainer}>
+              <Text style={styles.zoomValueLabel}>Zoom: {Math.round(zoom * 100)}%</Text>
+              <View style={styles.customTrack}>
+                <View style={[styles.customFill, { width: `${((zoom - 1) / 2) * 100}%` }]} />
+              </View>
             </View>
-            <View style={styles.gridRow}>
-              <View style={styles.gridCell} />
-              <View style={styles.gridCell} />
-              <View style={styles.gridCell} />
-            </View>
+
+            <TouchableOpacity onPress={() => adjustZoom(0.25)} style={styles.zoomBtn}>
+              <Text style={styles.zoomBtnText}>+</Text>
+            </TouchableOpacity>
           </View>
 
-          {/* L-shaped corner indicators */}
-          <View style={[styles.corner, styles.cornerTL]} pointerEvents="none" />
-          <View style={[styles.corner, styles.cornerTR]} pointerEvents="none" />
-          <View style={[styles.corner, styles.cornerBL]} pointerEvents="none" />
-          <View style={[styles.corner, styles.cornerBR]} pointerEvents="none" />
-        </View>
-      </View>
-
-      {/* Controls */}
-      <View style={styles.controlsContainer}>
-        {/* Zoom Slider */}
-        <View style={styles.sliderRow}>
-          <TouchableOpacity onPress={() => adjustZoom(-0.25)} style={styles.zoomBtn}>
-            <Text style={styles.zoomBtnText}>-</Text>
-          </TouchableOpacity>
-          
-          <View style={styles.sliderTrackContainer}>
-            <Text style={styles.zoomValueLabel}>Zoom: {Math.round(zoom * 100)}%</Text>
-            <View style={styles.customTrack}>
-              <View style={[styles.customFill, { width: `${((zoom - 1) / 2) * 100}%` }]} />
-            </View>
+          {/* Rotate Button */}
+          <View style={styles.actionRow}>
+            <TouchableOpacity onPress={handleRotate} style={styles.secondaryButton}>
+              <Text style={styles.btnIcon}>🔄</Text>
+              <Text style={styles.secondaryButtonText}>Rotate 90°</Text>
+            </TouchableOpacity>
           </View>
-          
-          <TouchableOpacity onPress={() => adjustZoom(0.25)} style={styles.zoomBtn}>
-            <Text style={styles.zoomBtnText}>+</Text>
-          </TouchableOpacity>
-        </View>
 
-        {/* Rotate Button */}
-        <View style={styles.actionRow}>
-          <TouchableOpacity onPress={handleRotate} style={styles.secondaryButton}>
-            <Text style={styles.btnIcon}>🔄</Text>
-            <Text style={styles.secondaryButtonText}>Rotate 90°</Text>
-          </TouchableOpacity>
-        </View>
+          {/* Primary Actions */}
+          <View style={styles.buttonContainer}>
+            <TouchableOpacity onPress={handleConfirm} style={styles.primaryButton}>
+              <Text style={styles.primaryButtonText}>Confirm Crop</Text>
+            </TouchableOpacity>
 
-        {/* Primary Actions */}
-        <View style={styles.buttonContainer}>
-          <TouchableOpacity onPress={handleConfirm} style={styles.primaryButton}>
-            <Text style={styles.primaryButtonText}>Confirm Crop</Text>
-          </TouchableOpacity>
-          
-          <TouchableOpacity onPress={onNavigateBack} style={styles.cancelButton}>
-            <Text style={styles.cancelButtonText}>Cancel</Text>
-          </TouchableOpacity>
+            <TouchableOpacity onPress={onNavigateBack} style={styles.cancelButton}>
+              <Text style={styles.cancelButtonText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
     </SafeAreaView>
@@ -179,6 +206,14 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#FAF6F0',
+  },
+  mainPortraitContainer: {
+    flex: 1,
+    flexDirection: 'column',
+  },
+  mainLandscapeContainer: {
+    flex: 1,
+    flexDirection: 'row',
   },
   header: {
     height: 60,
@@ -304,6 +339,14 @@ const styles = StyleSheet.create({
     padding: 24,
     borderTopWidth: 1,
     borderTopColor: '#EAE6DF',
+  },
+  controlsLandscapeContainer: {
+    backgroundColor: '#FAF6F0',
+    padding: 24,
+    borderLeftWidth: 1,
+    borderLeftColor: '#EAE6DF',
+    width: 320,
+    justifyContent: 'center',
   },
   sliderRow: {
     flexDirection: 'row',

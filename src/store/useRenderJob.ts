@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { processImagePipeline } from '../modules/imagePipeline';
 import { nfcTransport, NFCTransportProgress } from '../modules/nfcTransport';
 import { PackedData } from '../modules/bufferPacker';
+import { DEVICE_PROFILES } from '../constants/tagProfile';
 
 export interface RecentDesign {
   id: string;
@@ -34,6 +35,7 @@ interface RenderJobState {
   // NFC & Hardware emulation
   nfcState: NFCTransportProgress;
   isMockMode: boolean;
+  selectedDeviceId: string;
 
   // Mocked list of designs for screen view
   recentDesigns: RecentDesign[];
@@ -41,6 +43,7 @@ interface RenderJobState {
   // Action methods
   setScreen: (screen: 'home' | 'select_image' | 'crop' | 'settings' | 'write' | 'unsupported_tag' | 'connection_lost') => void;
   setMockMode: (isMock: boolean) => void;
+  setSelectedDeviceId: (id: string) => void;
   setImage: (uri: string, base64: string) => void;
   clearImage: () => void;
   setZoom: (zoom: number) => void;
@@ -66,12 +69,14 @@ export const useRenderJob = create<RenderJobState>((set, get) => ({
   contrast: 50,
   nfcState: { status: 'idle', progress: 0 },
   isMockMode: true, // Default to true so the POC is 100% testable out-of-the-box
+  selectedDeviceId: 'nfc_epaper_keychain',
   
   // Initial empty or basic recent designs list
   recentDesigns: [],
 
   setScreen: (screen) => set({ currentScreen: screen }),
   setMockMode: (isMock) => set({ isMockMode: isMock }),
+  setSelectedDeviceId: (selectedDeviceId) => set({ selectedDeviceId }),
 
   setImage: (uri, base64) =>
     set({
@@ -100,14 +105,15 @@ export const useRenderJob = create<RenderJobState>((set, get) => ({
   setContrast: (contrast) => set({ contrast }),
 
   processSelectedImage: async () => {
-    const { imageBase64, zoom, rotation } = get();
+    const { imageBase64, zoom, rotation, selectedDeviceId } = get();
     if (!imageBase64) return;
 
     set({ isProcessing: true });
     try {
       // Yield to let UI update and show a loader before starting CPU-intensive work
       await new Promise<void>((resolve) => setTimeout(() => resolve(), 50));
-      const result = processImagePipeline(imageBase64, zoom, rotation);
+      const profile = DEVICE_PROFILES.find((p) => p.id === selectedDeviceId) || DEVICE_PROFILES[0];
+      const result = processImagePipeline(imageBase64, zoom, rotation, profile.width, profile.height);
       set({
         ditheredIndices: result.ditheredIndices,
         packedData: result.packedData,

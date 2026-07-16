@@ -13,6 +13,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRenderJob } from '../store/useRenderJob';
 import { indicesToBmpBase64 } from '../modules/bmpHelper';
+import { DEVICE_PROFILES } from '../constants/tagProfile';
+import { DevicePreview } from '../components/DevicePreview';
 
 interface RenderSettingsScreenProps {
   onNavigateBack: () => void;
@@ -34,6 +36,8 @@ export const RenderSettingsScreen: React.FC<RenderSettingsScreenProps> = ({
     setContrast,
     processSelectedImage,
     setScreen,
+    selectedDeviceId,
+    setSelectedDeviceId,
   } = useRenderJob();
 
   // Helper to adjust rendering values and reprocess the image
@@ -49,8 +53,10 @@ export const RenderSettingsScreen: React.FC<RenderSettingsScreenProps> = ({
     await processSelectedImage();
   };
 
+  const activeDevice = DEVICE_PROFILES.find((p) => p.id === selectedDeviceId) || DEVICE_PROFILES[0];
+
   // Convert the dithered index map to a base64 BMP for rendering
-  const ditheredBmpBase64 = ditheredIndices ? indicesToBmpBase64(ditheredIndices) : null;
+  const ditheredBmpBase64 = ditheredIndices ? indicesToBmpBase64(ditheredIndices, activeDevice.width, activeDevice.height) : null;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -66,33 +72,61 @@ export const RenderSettingsScreen: React.FC<RenderSettingsScreenProps> = ({
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Keychain Mockup Preview Frame */}
+        {/* Mockup Preview Frame */}
         <View style={styles.previewContainer}>
-          <View style={styles.keychainBezel}>
-            <View style={styles.keychainLoop} />
-            <View style={styles.keychainScreenBorder}>
-              <View style={styles.keychainScreen}>
-                {isProcessing ? (
-                  <View style={styles.loaderContainer}>
-                    <ActivityIndicator size="large" color="#131313" />
-                    <Text style={styles.loaderText}>Processing...</Text>
-                  </View>
-                ) : ditheredBmpBase64 ? (
-                  <Image
-                    source={{ uri: `data:image/bmp;base64,${ditheredBmpBase64}` }}
-                    style={styles.keychainImage}
-                    resizeMode="stretch"
-                  />
-                ) : (
-                  <View style={styles.placeholderScreen}>
-                    <Text style={styles.placeholderText}>Dither Preview Unavailable</Text>
-                  </View>
-                )}
-              </View>
-            </View>
-          </View>
+          <DevicePreview
+            device={activeDevice}
+            ditheredBmpBase64={ditheredBmpBase64}
+            originalImageUri={null}
+            isProcessing={isProcessing}
+          />
           <Text style={styles.previewLabel}>BWRY (4-Color) E-Ink Simulated Display</Text>
         </View>
+
+        {/* Device Profile Selector */}
+        {DEVICE_PROFILES.length > 1 && (
+          <View style={styles.panelCard}>
+            <Text style={styles.panelTitle}>Target Device Profile</Text>
+            <View style={styles.deviceSelectorContainer}>
+              {DEVICE_PROFILES.map((profile) => {
+                const isSelected = profile.id === selectedDeviceId;
+                return (
+                  <TouchableOpacity
+                    key={profile.id}
+                    style={[
+                      styles.deviceSelectorBtn,
+                      isSelected && styles.deviceSelectorBtnActive,
+                    ]}
+                    onPress={async () => {
+                      setSelectedDeviceId(profile.id);
+                      // Yield to state change and re-process image
+                      setTimeout(async () => {
+                        await processSelectedImage();
+                      }, 0);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.deviceSelectorText,
+                        isSelected && styles.deviceSelectorTextActive,
+                      ]}
+                    >
+                      {profile.name.replace('NFC E-INK ', '')}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.deviceSizeText,
+                        isSelected && styles.deviceSizeTextActive,
+                      ]}
+                    >
+                      {profile.width} × {profile.height}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        )}
 
         {/* Adjustments Panel */}
         <View style={styles.panelCard}>
@@ -309,6 +343,44 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.03,
     shadowRadius: 6,
     elevation: 1,
+  },
+  deviceSelectorContainer: {
+    flexDirection: 'row',
+    gap: 8,
+    width: '100%',
+  },
+  deviceSelectorBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#EAE6DF',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deviceSelectorBtnActive: {
+    borderColor: '#131313',
+    backgroundColor: '#131313',
+  },
+  deviceSelectorText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#6B6B6B',
+    textAlign: 'center',
+  },
+  deviceSelectorTextActive: {
+    color: '#FFFFFF',
+  },
+  deviceSizeText: {
+    fontSize: 9,
+    color: '#8E8E93',
+    marginTop: 2,
+    fontWeight: '500',
+  },
+  deviceSizeTextActive: {
+    color: '#EAE6DF',
   },
   panelTitle: {
     fontSize: 16,

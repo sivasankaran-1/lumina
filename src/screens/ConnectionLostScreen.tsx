@@ -5,6 +5,7 @@ import {
   View,
   TouchableOpacity,
   StatusBar,
+  ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -31,7 +32,7 @@ export const ConnectionLostScreen: React.FC<ConnectionLostScreenProps> = ({
       </View>
 
       {/* Main Content */}
-      <View style={styles.content}>
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Connection Lost Hero */}
         <View style={styles.heroContainer}>
           <View style={styles.iconRing}>
@@ -48,7 +49,7 @@ export const ConnectionLostScreen: React.FC<ConnectionLostScreenProps> = ({
           <Text style={styles.cardHeader}>NFC ERROR STATUS</Text>
           <Text style={styles.cardBody}>Transceiver communication timeout</Text>
         </View>
-      </View>
+      </ScrollView>
 
       {/* Bottom Actions */}
       <View style={styles.footer}>
@@ -96,11 +97,12 @@ const styles = StyleSheet.create({
   placeholderIcon: {
     width: 32,
   },
-  content: {
-    flex: 1,
+  scrollContent: {
+    flexGrow: 1,
     padding: 24,
     justifyContent: 'center',
     alignItems: 'center',
+    width: '100%',
   },
   heroContainer: {
     alignItems: 'center',

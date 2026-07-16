@@ -22,17 +22,23 @@ export function base64ToUint8Array(base64: string): Uint8Array {
 }
 
 export interface PipelineResult {
-  rgbPixels: RGB[];          // Resized 200x200 RGB pixels
-  ditheredIndices: number[]; // 200x200 palette indices (0=W, 1=B, 2=R, 3=Y)
+  rgbPixels: RGB[];          // Resized RGB pixels
+  ditheredIndices: number[]; // Palette indices (0=W, 1=B, 2=R, 3=Y)
   packedData: PackedData;     // Packed bit-plane buffer data
 }
 
 /**
  * Core image processing pipeline for Lumina.
- * Performs decoding (supporting both JPEG and PNG), hard-resizing to 200x200, 
+ * Performs decoding (supporting both JPEG and PNG), hard-resizing, 
  * Floyd-Steinberg dithering, and buffer packing.
  */
-export function processImagePipeline(base64: string, zoom: number = 1.0, rotation: number = 0): PipelineResult {
+export function processImagePipeline(
+  base64: string,
+  zoom: number = 1.0,
+  rotation: number = 0,
+  targetWidth: number = TAG_WIDTH,
+  targetHeight: number = TAG_HEIGHT
+): PipelineResult {
   // 1. Decode base64 string to a binary buffer
   const buffer = base64ToUint8Array(base64);
 
@@ -60,17 +66,17 @@ export function processImagePipeline(base64: string, zoom: number = 1.0, rotatio
     srcHeight = rawImage.height;
   }
 
-  // 3. Resize decoded pixel data to exactly 200x200 with zoom, crop, and rotation
+  // 3. Resize decoded pixel data to target dimensions with zoom, crop, and rotation
   const rgbPixels: RGB[] = [];
   const cropSize = Math.min(srcWidth, srcHeight) / zoom;
   const offsetX = (srcWidth - cropSize) / 2;
   const offsetY = (srcHeight - cropSize) / 2;
 
-  for (let y = 0; y < TAG_HEIGHT; y++) {
-    for (let x = 0; x < TAG_WIDTH; x++) {
+  for (let y = 0; y < targetHeight; y++) {
+    for (let x = 0; x < targetWidth; x++) {
       // Normalize to [-0.5, 0.5]
-      const nx = (x / (TAG_WIDTH - 1)) - 0.5;
-      const ny = (y / (TAG_HEIGHT - 1)) - 0.5;
+      const nx = (x / (targetWidth - 1)) - 0.5;
+      const ny = (y / (targetHeight - 1)) - 0.5;
 
       // Apply rotation
       let rx = nx;
@@ -104,10 +110,11 @@ export function processImagePipeline(base64: string, zoom: number = 1.0, rotatio
   }
 
   // 4. Apply Floyd-Steinberg error-diffusion dither over BWRY palette
-  const ditheredIndices = floydSteinbergDither(rgbPixels, TAG_WIDTH, TAG_HEIGHT);
+  const ditheredIndices = floydSteinbergDither(rgbPixels, targetWidth, targetHeight);
 
   // 5. Pack indices into the tag bit-planes
-  const packedData = packBuffer(ditheredIndices, TAG_WIDTH, TAG_HEIGHT);
+  const packedData = packBuffer(ditheredIndices, targetWidth, targetHeight);
+
 
   return {
     rgbPixels,
